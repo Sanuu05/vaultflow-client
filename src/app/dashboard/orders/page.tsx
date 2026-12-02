@@ -49,29 +49,35 @@ const STATUS_CONFIG: Record<
   OrderStatus,
   { label: string; color: string; bg: string; icon: React.ReactNode }
 > = {
+  PENDING: {
+    label: "Pending",
+    color: "#94a3b8",
+    bg: "rgba(148,163,184,0.12)",
+    icon: <Clock size={11} />,
+  },
   RESERVED: {
     label: "Reserved",
     color: "var(--color-violet-400)",
     bg: "rgba(124,58,237,0.12)",
     icon: <Clock size={11} />,
   },
-  PROCESSING: {
-    label: "Processing",
+  PICKED: {
+    label: "Picked",
     color: "#f59e0b",
     bg: "rgba(245,158,11,0.12)",
     icon: <Loader2 size={11} />,
   },
-  SHIPPED: {
-    label: "Shipped",
+  PACKED: {
+    label: "Packed",
     color: "#3b82f6",
     bg: "rgba(59,130,246,0.12)",
-    icon: <Truck size={11} />,
+    icon: <Package size={11} />,
   },
-  DELIVERED: {
-    label: "Delivered",
+  SHIPPED: {
+    label: "Shipped",
     color: "#10b981",
     bg: "rgba(16,185,129,0.12)",
-    icon: <CheckCircle size={11} />,
+    icon: <Truck size={11} />,
   },
   CANCELLED: {
     label: "Cancelled",
@@ -82,10 +88,11 @@ const STATUS_CONFIG: Record<
 };
 
 const ALL_STATUSES: OrderStatus[] = [
+  "PENDING",
   "RESERVED",
-  "PROCESSING",
+  "PICKED",
+  "PACKED",
   "SHIPPED",
-  "DELIVERED",
   "CANCELLED",
 ];
 
@@ -110,7 +117,12 @@ function formatDate(d: string) {
 // ─── Status Badge ──────────────────────────────────────────────────────────────
 
 function StatusBadge({ status }: { status: OrderStatus }) {
-  const cfg = STATUS_CONFIG[status];
+  const cfg = STATUS_CONFIG[status] ?? {
+    label: status,
+    color: "#94a3b8",
+    bg: "rgba(148,163,184,0.12)",
+    icon: <Clock size={11} />,
+  };
   return (
     <span
       style={{
@@ -249,6 +261,18 @@ function OrderDetailDrawer({
 }) {
   const [updating, setUpdating] = useState(false);
   const [showStatusMenu, setShowStatusMenu] = useState(false);
+  const statusMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showStatusMenu) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (statusMenuRef.current && !statusMenuRef.current.contains(e.target as Node)) {
+        setShowStatusMenu(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [showStatusMenu]);
 
   const handleStatusChange = async (status: OrderStatus) => {
     if (status === order.status) {
@@ -316,12 +340,13 @@ function OrderDetailDrawer({
               </div>
               <StatusBadge status={order.status} />
             </div>
-            <div style={{ position: "relative" }}>
+            <div ref={statusMenuRef} style={{ position: "relative" }}>
               <button
+                type="button"
                 className="btn btn-secondary"
-                disabled={updating || order.status === "CANCELLED" || order.status === "DELIVERED"}
+                disabled={updating || order.status === "CANCELLED"}
                 onClick={() => setShowStatusMenu((v) => !v)}
-                style={{ width: "auto", padding: "0.5rem 1rem", display: "flex", alignItems: "center", gap: 6 }}
+                style={{ width: "auto", marginTop: 0, padding: "0.5rem 1rem", display: "flex", alignItems: "center", gap: 6 }}
                 id={`change-status-${order.id}`}
               >
                 {updating ? <><span className="btn-spinner" /> Updating…</> : <>Update Status <ChevronDown size={13} /></>}
@@ -332,19 +357,20 @@ function OrderDetailDrawer({
                     position: "absolute",
                     right: 0,
                     top: "calc(100% + 6px)",
-                    background: "var(--color-surface)",
+                    background: "var(--color-bg-secondary)",
                     border: "1px solid var(--color-border)",
                     borderRadius: 12,
                     padding: "0.375rem",
                     zIndex: 100,
-                    minWidth: 160,
-                    boxShadow: "0 8px 32px rgba(0,0,0,0.4)",
+                    minWidth: 170,
+                    boxShadow: "0 12px 32px rgba(0,0,0,0.65)",
                   }}
                 >
                   {ALL_STATUSES.map((s) => {
                     const cfg = STATUS_CONFIG[s];
                     return (
                       <button
+                        type="button"
                         key={s}
                         onClick={() => handleStatusChange(s)}
                         style={{
@@ -412,8 +438,8 @@ function OrderDetailDrawer({
               <div style={{ fontSize: "0.75rem", color: "var(--color-text-muted)", marginBottom: 2, display: "flex", alignItems: "center", gap: 4 }}>
                 <WarehouseIcon size={11} /> Warehouse
               </div>
-              <div style={{ fontSize: "0.875rem", fontWeight: 500 }}>{order.warehouse.name}</div>
-              <div style={{ fontSize: "0.75rem", color: "var(--color-text-muted)" }}>{order.warehouse.code}</div>
+              <div style={{ fontSize: "0.875rem", fontWeight: 500 }}>{order.warehouse?.name ?? "—"}</div>
+              <div style={{ fontSize: "0.75rem", color: "var(--color-text-muted)" }}>{order.warehouse?.code ?? ""}</div>
             </div>
             <div style={{ background: "var(--color-surface-hover)", borderRadius: 10, padding: "0.75rem 1rem" }}>
               <div style={{ fontSize: "0.75rem", color: "var(--color-text-muted)", marginBottom: 2 }}>Created</div>
@@ -1109,14 +1135,14 @@ export default function OrdersPage() {
       prev.map((o) => (o.id === updated.id ? { ...o, ...updated } : o))
     );
     if (detailOrder?.id === updated.id) {
-      setDetailOrder(updated);
+      setDetailOrder((prev) => (prev ? { ...prev, ...updated } : updated));
     }
     setCancelTarget(null);
   };
 
   // Stats
   const activeCount = orders.filter(
-    (o) => !["CANCELLED", "DELIVERED"].includes(o.status)
+    (o) => !["CANCELLED", "SHIPPED"].includes(o.status)
   ).length;
   const totalRevenue = orders
     .filter((o) => o.status !== "CANCELLED")
@@ -1448,7 +1474,7 @@ export default function OrdersPage() {
                           >
                             <Eye size={14} />
                           </button>
-                          {!["CANCELLED", "DELIVERED"].includes(
+                          {!["CANCELLED", "SHIPPED"].includes(
                             order.status
                           ) && (
                             <button

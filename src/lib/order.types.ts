@@ -1,10 +1,11 @@
 // ─── Order Types ──────────────────────────────────────────────────────────────
 
 export type OrderStatus =
+  | "PENDING"
   | "RESERVED"
-  | "PROCESSING"
+  | "PICKED"
+  | "PACKED"
   | "SHIPPED"
-  | "DELIVERED"
   | "CANCELLED";
 
 export interface OrderProduct {
